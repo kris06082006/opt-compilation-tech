@@ -1,6 +1,8 @@
 #include <iostream>
 #include <cassert>
-#include "graph.hpp"
+#include <fstream> 
+#include <string>
+#include "../tools/graph.hpp"
 
 int main() {
     graph::orgraph_t<int, int> my_graph;
@@ -14,11 +16,21 @@ int main() {
     auto edge_3_1 = my_graph.create_edge(node_3, node_1, 31);
 
     assert(my_graph.check());
-    std::cout << "Seccess!" << std::endl;
+    std::cout << "Success!" << std::endl;
+
+    // экспорт графа в DOT-файл
+    std::ofstream dot_file("test_graph.dot");
+
+    // Лямбда-функция, которая превращает int в формат DOT: label="12"
+    auto int_formatter = [](int data) {
+        return "label=\"" + std::to_string(data) + "\"";
+    };
+    my_graph.dump_dot(dot_file, int_formatter, int_formatter);
+    dot_file.close();
 
     my_graph.delete_node(node_2);
     assert(my_graph.check());
-    std::cout << "Seccess!" << std::endl;
+    std::cout << "Success after deletion!" << std::endl;
 
     return 0;
 }

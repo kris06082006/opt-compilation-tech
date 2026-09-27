@@ -6,10 +6,32 @@
 #include <utility>
 #include <iterator>
 #include <ostream>
+#include <type_traits>
+
+#include <stdexcept>
+
+// Макрос проверки
+#ifdef DEBUG
+    #define GRAPH_ASSERT(condition, message) \
+        do { \
+            if (!(condition)) { \
+                throw std::logic_error(message); \
+            } \
+        } while (false)
+#else
+    #define GRAPH_ASSERT(condition, message) do { } while (false)
+#endif
 
 namespace graph {
 
-template <typename Tnode_data, typename Tedge_data>
+template<typename T>
+constexpr bool is_valid_data_v = (std::is_copy_constructible_v<T> && std::is_copy_assignable_v<T>) || std::is_void_v<T>;
+
+template <typename Tnode_data, 
+          typename Tedge_data, 
+          typename = std::enable_if_t<is_valid_data_v<Tnode_data>>,
+          typename = std::enable_if_t<is_valid_data_v<Tedge_data>>
+>
 class orgraph_t {
 
 public:
@@ -94,6 +116,7 @@ public:
         from->out_edges_.push_back(edge_it);
         to->in_edges_.push_back(edge_it);
 
+        GRAPH_ASSERT(check(), "Graph broke after creating the edge");
         return edge_it;
     }
     //Метод замены предка дуги. Принимает итератор на дугу и итератор на нового предка дуги.
@@ -101,18 +124,24 @@ public:
         edge->from_->out_edges_.remove(edge);
         edge->from_ = new_prev;
         new_prev->out_edges_.push_back(edge);
+
+        GRAPH_ASSERT(check(), "Graph broke after replacing previous node");
     }
     //Метод замены потомка дуги. Принимает итератор на дугу и итератор на нового потомка дуги.
     void replace_next_node(edge_iterator edge, node_iterator new_next) {
         edge->to_->in_edges_.remove(edge);
         edge->to_ = new_next;
         new_next->in_edges_.push_back(edge);
+
+        GRAPH_ASSERT(check(), "Graph broke after replacing next node");
     }
     //Метод удаления узла. Принимает итератор на удаляемый узел. Удаляет сам узел и все связанные с ним дуги.
     void delete_edge(edge_iterator edge) {
         edge->from_->out_edges_.remove(edge);
         edge->to_->in_edges_.remove(edge);
         edges_.erase(edge);
+
+        GRAPH_ASSERT(check(), "Graph broke after deleting edge");
     }
     //Метод удаления дуги. Принимает итератор на удаляемую дугу. Удаляет только эту дугу.
     void delete_node(node_iterator node) {
@@ -127,24 +156,26 @@ public:
             delete_edge(it);
         }
         nodes_.erase(node);
+
+        GRAPH_ASSERT(check(), "Graph broke after deleting node");
     }
     //Метод проверки корректности графа.
     bool check() const {
         size_t edges_count = 0;
-        for (auto node_it = nodes_.begin(); node_it != nodes_.end(); ++node_it) {
-            for (auto edge_it : node_it->out_edges_) {
-                if (edge_it->from_ != node_it) {
+        for (auto node_it = nodes_.begin(); node_it != nodes_.end(); ++node_it) { // проходимся по всем узлам графа
+            for (auto edge_it : node_it->out_edges_) {                            // проходимся по исходящим дугам текущего узла
+                if (edge_it->from_ != node_it) {                                  // проверяем действительно ли исходящим дуги ссылаются на узел как на источник
                     return false;
                 }
             }
-            for (auto edge_it : node_it->in_edges_) {
-                if (edge_it->to_ != node_it) {
+            for (auto edge_it : node_it->in_edges_) {                             // проходимся по входящим дугам текущего узла
+                if (edge_it->to_ != node_it) {                                    // проверяем действительно ли входящие дуги ссылаются на узел как на приемник
                     return false;
                 }
             }
-            edges_count += node_it->out_edges_.size();
+            edges_count += node_it->out_edges_.size();                            // считаем общее количество дуг
         }
-        if (edges_count != edges_.size()) {
+        if (edges_count != edges_.size()) {                                       // сравниваем посчитанное нами количество дуг с размером списка дуг графа
             return false;
         }
 
