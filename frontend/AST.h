@@ -55,6 +55,12 @@ enum class BinaryOp {
     EQ, NEQ, LT, GT, LEQ, GEQ    // Сравнение (==, !=, <, >, <=, >=)
 };
 
+// Унарныу операторы: 
+enum class UnaryOp {
+    MINUS, // (-)
+    PLUS   // (+)
+};
+
 inline std::string op_to_string(BinaryOp op) {
     switch (op) {
         case BinaryOp::ADD: return "+"; 
@@ -88,6 +94,39 @@ public:
 
     // Виртуальный метод для обхода и печати узла
     virtual void print_tree(int level = 0) const = 0;
+
+    // ID узла на основе его адреса в памяти
+    size_t id() const { return reinterpret_cast<size_t>(this); }
+    
+    // Виртуальный метод для формата Graphviz DOT
+    virtual void to_dot(std::ostream& out) const = 0;
+};
+
+// Класс для работы унарных операторов
+class UnaryOpNode : public ASTNode {
+private:
+    UnaryOp _operation;
+    ASTNode* _operand;
+public:
+    UnaryOpNode(UnaryOp operation, ASTNode* expr) : _operation(operation), _operand(expr) {}
+    void print_tree(int level = 0) const override {
+        print_spaces(level);
+        std::cout << "UnaryOp(";
+        std::cout << (_operation == UnaryOp::MINUS ? "-" : "+");
+        std::cout << ")\n";
+        
+        if (_operand) {
+            _operand->print_tree(level + 1);
+        }
+    }
+
+    void to_dot(std::ostream& out) const override {
+        out << "  node_" << id() << " [label=\"UnaryOp (" << (_operation == UnaryOp::MINUS ? "-" : "+") << ")\", fillcolor=orange];\n";
+        if (_operand) {
+            out << "  node_" << id() << " -> node_" << _operand->id() << ";\n";
+            _operand->to_dot(out);
+        }
+    }
 };
 
 // Числовой литерал
@@ -99,6 +138,10 @@ public:
     void print_tree(int level = 0) const override {
         print_spaces(level); 
         std::cout << "Num(" << _value << ")\n";
+    }
+
+    void to_dot(std::ostream& out) const override {
+        out << "  node_" << id() << " [label=\"Num: " << _value << "\", fillcolor=lightblue];\n";
     }
 };
 
@@ -112,6 +155,10 @@ public:
         print_spaces(level); 
         std::cout << "Char('" << _value << "')\n";
     }
+
+    void to_dot(std::ostream& out) const override {
+        out << "  node_" << id() << " [label=\"Char: '" << _value << "'\", fillcolor=lightblue];\n";
+    }
 };
 
 // Логический литерал
@@ -124,6 +171,9 @@ public:
         print_spaces(level); 
         std::cout << "Bool(" << (_value ? "true" : "false") << ")\n";
     }
+    void to_dot(std::ostream& out) const override {
+        out << "  node_" << id() << " [label=\"Bool: " << (_value ? "true" : "false") << "\", fillcolor=lightblue];\n";
+    }
 };
 
 // Строковый литерал
@@ -135,6 +185,10 @@ public:
     void print_tree(int level = 0) const override {
         print_spaces(level); 
         std::cout << "String(\"" << _value << "\")\n";
+    }
+
+    void to_dot(std::ostream& out) const override {
+        out << "  node_" << id() << " [label=\"String: \\\"" << _value << "\\\"\", fillcolor=lightblue];\n";
     }
 };
 
@@ -149,6 +203,10 @@ public:
         print_spaces(level); 
         std::cout << "Name(" << _name << ")\n"; 
     }
+
+    void to_dot(std::ostream& out) const override {
+        out << "  node_" << id() << " [label=\"Name: " << _name << "\", fillcolor=lightblue];\n";
+    }
 };
 
 class StringLiteralNode : public ASTNode {
@@ -159,6 +217,10 @@ public:
     void print_tree(int level = 0) const override {
         print_spaces(level);
         std::cout << "StringLiteral: \"" << value << "\"\n";
+    }
+
+    void to_dot(std::ostream& out) const override {
+        out << "  node_" << id() << " [label=\"StringLiteral: \\\"" << value << "\\\"\", fillcolor=lightblue];\n";
     }
 };
 
@@ -176,6 +238,18 @@ public:
         _array_expression->print_tree(level + 1);
         _index_expression->print_tree(level + 1);
     }
+
+    void to_dot(std::ostream& out) const override {
+        out << "  node_" << id() << " [label=\"ArrayAccess\"];\n";
+        if (_array_expression) {
+            out << "  node_" << id() << " -> node_" << _array_expression->id() << " [label=\"array\"];\n";
+            _array_expression->to_dot(out);
+        }
+        if (_index_expression) {
+            out << "  node_" << id() << " -> node_" << _index_expression->id() << " [label=\"index\"];\n";
+            _index_expression->to_dot(out);
+        }
+    }
 };
 
 // Бинарная операция (i < argc, a + b)
@@ -192,6 +266,18 @@ public:
         std::cout << "BinaryOp(" << op_to_string(_operation) << "):\n";
         _left_expression->print_tree(level + 1);
         _right_expression->print_tree(level + 1);
+    }
+
+    void to_dot(std::ostream& out) const override {
+        out << "  node_" << id() << " [label=\"BinaryOp (" << op_to_string(_operation) << ")\", fillcolor=orange];\n";
+        if (_left_expression) {
+            out << "  node_" << id() << " -> node_" << _left_expression->id() << " [label=\"L\"];\n";
+            _left_expression->to_dot(out);
+        }
+        if (_right_expression) {
+            out << "  node_" << id() << " -> node_" << _right_expression->id() << " [label=\"R\"];\n";
+            _right_expression->to_dot(out);
+        }
     }
 };
 
@@ -212,6 +298,15 @@ public:
         std::cout << "FuncCall(" << _function_name << ")\n";
         for (const auto& argument : _arguments) argument->print_tree(level + 1);
     }
+
+    void to_dot(std::ostream& out) const override {
+        out << "  node_" << id() << " [label=\"FuncCall: " << _function_name << "()\"];\n";
+        int arg_idx = 0;
+        for (const auto& argument : _arguments) {
+            out << "  node_" << id() << " -> node_" << argument->id() << " [label=\"arg" << arg_idx++ << "\"];\n";
+            argument->to_dot(out);
+        }
+    }
 };
 
 // Блок кода в фигурных скобках { }
@@ -226,6 +321,14 @@ public:
         print_spaces(level); 
         std::cout << "Block:\n";
         for (const auto& statement : _statements) statement->print_tree(level + 1);
+    }
+
+    void to_dot(std::ostream& out) const override {
+        out << "  node_" << id() << " [label=\"Block {}\"];\n";
+        for (const auto& statement : _statements) {
+            out << "  node_" << id() << " -> node_" << statement->id() << ";\n";
+            statement->to_dot(out);
+        }
     }
 };
 
@@ -242,6 +345,14 @@ public:
         print_spaces(level); 
         std::cout << "VarDecl(" << _type.to_string() << " " << _name << ")\n";
         if (_expression) _expression->print_tree(level + 1);
+    }
+
+    void to_dot(std::ostream& out) const override {
+        out << "  node_" << id() << " [label=\"VarDecl\\n" << _type.to_string() << " " << _name << "\"];\n";
+        if (_expression) {
+            out << "  node_" << id() << " -> node_" << _expression->id() << " [label=\"init\"];\n";
+            _expression->to_dot(out);
+        }
     }
 };
 
@@ -262,6 +373,18 @@ public:
         print_spaces(level + 1); std::cout << "Value:\n";
         _value->print_tree(level + 2);
     }
+
+    void to_dot(std::ostream& out) const override {
+        out << "  node_" << id() << " [label=\"" << (_is_add_assign ? "AddAssign (+=)" : "Assign (=)") << "\"];\n";
+        if (_target) {
+            out << "  node_" << id() << " -> node_" << _target->id() << " [label=\"target\"];\n";
+            _target->to_dot(out);
+        }
+        if (_value) {
+            out << "  node_" << id() << " -> node_" << _value->id() << " [label=\"value\"];\n";
+            _value->to_dot(out);
+        }
+    }
 }; 
 
 // Возврат из функции (return)
@@ -274,6 +397,14 @@ public:
         print_spaces(level); 
         std::cout << "Return:\n";
         if (_expression) _expression->print_tree(level + 1);
+    }
+
+    void to_dot(std::ostream& out) const override {
+        out << "  node_" << id() << " [label=\"Return\"];\n";
+        if (_expression) {
+            out << "  node_" << id() << " -> node_" << _expression->id() << ";\n";
+            _expression->to_dot(out);
+        }
     }
 };
 
@@ -291,6 +422,18 @@ public:
         _condition->print_tree(level + 2);
         print_spaces(level + 1); std::cout << "Body:\n";
         _body->print_tree(level + 2);
+    }
+
+    void to_dot(std::ostream& out) const override {
+        out << "  node_" << id() << " [label=\"While\", fillcolor=lightpink];\n";
+        if (_condition) {
+            out << "  node_" << id() << " -> node_" << _condition->id() << " [label=\"condition\"];\n";
+            _condition->to_dot(out);
+        }
+        if (_body) {
+            out << "  node_" << id() << " -> node_" << _body->id() << " [label=\"body\"];\n";
+            _body->to_dot(out);
+        }
     }
 };
 
@@ -337,6 +480,27 @@ public:
             _else_body->print_tree(level + 2); 
         }
     }
+
+    void to_dot(std::ostream& out) const override {
+        out << "  node_" << id() << " [label=\"IfChain\", fillcolor=lightpink];\n";
+        int branch_idx = 0;
+        for (const auto& branch : _branches) {
+            std::string prefix = (branch_idx == 0) ? "If" : "Elif";
+            if (branch.condition) {
+                out << "  node_" << id() << " -> node_" << branch.condition->id() << " [label=\"" << prefix << " Cond\"];\n";
+                branch.condition->to_dot(out);
+            }
+            if (branch.body) {
+                out << "  node_" << id() << " -> node_" << branch.body->id() << " [label=\"" << prefix << " Body\"];\n";
+                branch.body->to_dot(out);
+            }
+            branch_idx++;
+        }
+        if (_else_body) {
+            out << "  node_" << id() << " -> node_" << _else_body->id() << " [label=\"Else\"];\n";
+            _else_body->to_dot(out);
+        }
+    }
 };
 
 // Параметр функции
@@ -368,6 +532,22 @@ public:
         print_spaces(level + 1); std::cout << "Body:\n";
         _body->print_tree(level + 2);
     }
+
+    void to_dot(std::ostream& out) const override {
+        std::string params_str = "";
+        for (size_t i = 0; i < _parameters.size(); ++i) {
+            params_str += _parameters[i].type.to_string() + " " + _parameters[i].name;
+            if (i < _parameters.size() - 1) params_str += ", ";
+        }
+        
+        out << "  node_" << id() << " [label=\"FuncDef\\n" 
+            << _return_type.to_string() << " " << _name << "(" << params_str << ")\", fillcolor=lightgreen];\n";
+            
+        if (_body) {
+            out << "  node_" << id() << " -> node_" << _body->id() << " [label=\"body\"];\n";
+            _body->to_dot(out);
+        }
+    }
 };
 
 // Корень дерева 
@@ -386,6 +566,14 @@ public:
         
         for (const auto& function : _functions) {
             function->print_tree(level + 1);
+        }
+    }
+
+    void to_dot(std::ostream& out) const override {
+        out << "  node_" << id() << " [label=\"Root (Program)\", fillcolor=lightgreen];\n";
+        for (const auto& function : _functions) {
+            out << "  node_" << id() << " -> node_" << function->id() << ";\n";
+            function->to_dot(out);
         }
     }
 };

@@ -3,5 +3,5 @@ i32 main(i32 argc) {
     while (i < argc) {
         i += 1;
     }
-    return -1;  // добавить поддержу унарных операций 
+    return +1;
 }

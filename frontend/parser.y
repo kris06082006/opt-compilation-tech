@@ -51,6 +51,7 @@ RootNode* root = nullptr;
 %type <func_param> parameter
 %type <param_list> parameter_list
 %type <node_list> argument_list statements
+%right UMINUS UPLUS
 
 
 // Приоритеты операций
@@ -225,6 +226,12 @@ expression:
     | TOKEN_NAME TOKEN_LPAREN argument_list TOKEN_RPAREN {
         $$ = new FuncCallNode(*$1, *$3);
         delete $1; delete $3;
+    }
+    | TOKEN_MINUS expression %prec UMINUS {
+        $$ = new UnaryOpNode(UnaryOp::MINUS, $2);
+    }
+    | TOKEN_PLUS expression %prec UPLUS {
+        $$ = new UnaryOpNode(UnaryOp::PLUS, $2);
     }
     ;
 
