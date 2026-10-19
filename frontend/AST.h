@@ -13,7 +13,8 @@ class ASTNode;
 enum class VarType {
     I32, 
     CHAR,
-    BOOL
+    BOOL,
+    VOID
 };
 
 // Сложные типы: массивы с элементами любого типа, указатели
@@ -26,6 +27,9 @@ enum class TypeModifier {
 struct TypeInfo {
     VarType base_type;                   // Базовый тип данных (i32, char, bool)
     std::vector<TypeModifier> modifiers; // Хранит всю цепочку модификаторов: ptr$, ptr$, []
+
+    bool is_function = false; 
+    std::vector<TypeInfo> param_types;
 
     std::string to_string() const {
         std::string res = "";
@@ -45,6 +49,44 @@ struct TypeInfo {
             }
         }
         return res;
+    }
+};
+
+// Таблица символов
+class SymbolTable {
+private:
+    std::vector<std::map<std::string, TypeInfo>> scopes;
+
+public:
+    SymbolTable() {
+        enter_scope();
+    }
+
+    void enter_scope() {
+        scopes.push_back({});
+    }
+
+    void exit_scope() {
+        if (scopes.size() > 1) {  // проверка от удаления глобальной области видимости 
+            scopes.pop_back();
+        }
+    }
+
+    void declare_variable(const std::string& name, TypeInfo type) {
+        if (scopes.back().count(name)) {
+            throw std::runtime_error("Semantic Error: Variable '" + name + "' is already declared in this scope!");
+        }
+        scopes.back()[name] = type;
+    }
+
+    TypeInfo get_type(const std::string& name) {
+        for (auto it = scopes.rbegin(); it != scopes.rend(); it++) {
+            if (it->count(name)) {
+                return it->at(name);
+            }
+        }
+        throw std::runtime_error("Semantic Error: Use of undeclared variable or function '" + name + "'");
+
     }
 };
 
@@ -100,6 +142,9 @@ public:
     
     // Виртуальный метод для формата Graphviz DOT
     virtual void to_dot(std::ostream& out) const = 0;
+
+    // Виртуальный метод для возвращения узлом своего типа 
+    virtual TypeInfo check_semantics(SymbolTable& table) const = 0;
 };
 
 // Класс для работы унарных операторов
@@ -127,6 +172,9 @@ public:
             _operand->to_dot(out);
         }
     }
+    TypeInfo check_semantics(SymbolTable& table) const override {
+        return _operand->check_semantics(table);
+    }
 };
 
 // Числовой литерал
@@ -142,6 +190,10 @@ public:
 
     void to_dot(std::ostream& out) const override {
         out << "  node_" << id() << " [label=\"Num: " << _value << "\", fillcolor=lightblue];\n";
+    }
+
+    TypeInfo check_semantics(SymbolTable& teble) const override {
+        return TypeInfo{VarType::I32, {}};
     }
 };
 
@@ -159,6 +211,10 @@ public:
     void to_dot(std::ostream& out) const override {
         out << "  node_" << id() << " [label=\"Char: '" << _value << "'\", fillcolor=lightblue];\n";
     }
+
+    TypeInfo check_semantics(SymbolTable& table) const override { 
+        return TypeInfo{VarType::CHAR, {}}; 
+    }
 };
 
 // Логический литерал
@@ -173,6 +229,10 @@ public:
     }
     void to_dot(std::ostream& out) const override {
         out << "  node_" << id() << " [label=\"Bool: " << (_value ? "true" : "false") << "\", fillcolor=lightblue];\n";
+    }
+
+    TypeInfo check_semantics(SymbolTable& table) const override { 
+        return TypeInfo{VarType::BOOL, {}}; 
     }
 };
 
@@ -189,6 +249,10 @@ public:
 
     void to_dot(std::ostream& out) const override {
         out << "  node_" << id() << " [label=\"String: \\\"" << _value << "\\\"\", fillcolor=lightblue];\n";
+    }
+
+    TypeInfo check_semantics(SymbolTable& table) const override { 
+        return TypeInfo{VarType::CHAR, {TypeModifier::ARRAY}}; 
     }
 };
 
@@ -207,6 +271,10 @@ public:
     void to_dot(std::ostream& out) const override {
         out << "  node_" << id() << " [label=\"Name: " << _name << "\", fillcolor=lightblue];\n";
     }
+
+    TypeInfo check_semantics(SymbolTable& table) const override {
+        return table.get_type(_name); 
+    }
 };
 
 class StringLiteralNode : public ASTNode {
@@ -222,6 +290,9 @@ public:
     void to_dot(std::ostream& out) const override {
         out << "  node_" << id() << " [label=\"StringLiteral: \\\"" << value << "\\\"\", fillcolor=lightblue];\n";
     }
+    TypeInfo check_semantics(SymbolTable& table) const override { 
+        return TypeInfo{VarType::CHAR, {TypeModifier::ARRAY}}; 
+    }
 };
 
 // Доступ к элементу массива (argv[i])
@@ -232,6 +303,7 @@ private:
 public:
     ArrayAccessNode(ASTNode* array_expression, ASTNode* index_expression) 
         : _array_expression(array_expression), _index_expression(index_expression) {}
+        
     void print_tree(int level = 0) const override {
         print_spaces(level);
         std::cout << "ArrayAccess:\n";
@@ -249,6 +321,22 @@ public:
             out << "  node_" << id() << " -> node_" << _index_expression->id() << " [label=\"index\"];\n";
             _index_expression->to_dot(out);
         }
+    }
+
+    TypeInfo check_semantics(SymbolTable& table) const override {
+        TypeInfo array_type = _array_expression->check_semantics(table);
+        TypeInfo index_type = _index_expression->check_semantics(table);
+
+        if (index_type.base_type != VarType::I32) {
+            throw std::runtime_error("Semantic Error: Array index must be an integer (i32)!");
+        }
+        if (array_type.modifiers.empty()) {
+            throw std::runtime_error("Semantic Error: Trying to index a non-array variable!");
+        }
+        
+        // Убираем один модификатор массива/указателя, возвращая базовый тип (например, из i32[] получаем i32)
+        array_type.modifiers.pop_back();
+        return array_type;
     }
 };
 
@@ -279,6 +367,22 @@ public:
             _right_expression->to_dot(out);
         }
     }
+
+    TypeInfo check_semantics(SymbolTable& table) const override {
+        TypeInfo left_type = _left_expression->check_semantics(table);
+        TypeInfo right_type = _right_expression->check_semantics(table);
+
+        if (left_type.base_type != right_type.base_type) {
+            throw std::runtime_error("Semantic Error: Type mismatch in binary operation!");
+        }
+
+        if (_operation == BinaryOp::LT || _operation == BinaryOp::GT || 
+            _operation == BinaryOp::LEQ || _operation == BinaryOp::GEQ ||
+            _operation == BinaryOp::EQ || _operation == BinaryOp::NEQ) {
+            return TypeInfo{VarType::BOOL, {}};
+        }
+        return left_type; 
+    }
 };
 
 // Вызов функции (printi(i))
@@ -307,6 +411,22 @@ public:
             argument->to_dot(out);
         }
     }
+
+    TypeInfo check_semantics(SymbolTable& table) const override {
+        TypeInfo func_info = table.get_type(_function_name);
+        if (!func_info.is_function) throw std::runtime_error("Semantic Error: '" + _function_name + "' is not a function!");
+        if (_arguments.size() != func_info.param_types.size()) throw std::runtime_error("Semantic Error: Incorrect argument count for '" + _function_name + "'!");
+
+        for (size_t i = 0; i < _arguments.size(); ++i) {
+            TypeInfo passed = _arguments[i]->check_semantics(table);
+            TypeInfo expected = func_info.param_types[i];
+            if (passed.base_type != expected.base_type) throw std::runtime_error("Semantic Error: Argument type mismatch!");
+        }
+
+        func_info.is_function = false; 
+        func_info.param_types.clear();
+        return func_info;
+    }
 };
 
 // Блок кода в фигурных скобках { }
@@ -329,6 +449,13 @@ public:
             out << "  node_" << id() << " -> node_" << statement->id() << ";\n";
             statement->to_dot(out);
         }
+    }
+
+    TypeInfo check_semantics(SymbolTable& table) const override {
+        table.enter_scope(); 
+        for (const auto& statement : _statements) statement->check_semantics(table);
+        table.exit_scope();
+        return TypeInfo{VarType::VOID, {}};
     }
 };
 
@@ -353,6 +480,15 @@ public:
             out << "  node_" << id() << " -> node_" << _expression->id() << " [label=\"init\"];\n";
             _expression->to_dot(out);
         }
+    }
+
+    TypeInfo check_semantics(SymbolTable& table) const override {
+        if (_expression) {
+            TypeInfo expr_type = _expression->check_semantics(table);
+            if (expr_type.base_type != _type.base_type) throw std::runtime_error("Semantic Error: Initialization type mismatch for '" + _name + "'!");
+        }
+        table.declare_variable(_name, _type);
+        return TypeInfo{VarType::VOID, {}};
     }
 };
 
@@ -385,6 +521,13 @@ public:
             _value->to_dot(out);
         }
     }
+
+    TypeInfo check_semantics(SymbolTable& table) const override {
+        TypeInfo target_type = _target->check_semantics(table);
+        TypeInfo value_type = _value->check_semantics(table);
+        if (target_type.base_type != value_type.base_type) throw std::runtime_error("Semantic Error: Assign type mismatch!");
+        return TypeInfo{VarType::VOID, {}};
+    }
 }; 
 
 // Возврат из функции (return)
@@ -405,6 +548,10 @@ public:
             out << "  node_" << id() << " -> node_" << _expression->id() << ";\n";
             _expression->to_dot(out);
         }
+    }
+    TypeInfo check_semantics(SymbolTable& table) const override {
+        if (_expression) _expression->check_semantics(table);
+        return TypeInfo{VarType::VOID, {}};
     }
 };
 
@@ -434,6 +581,12 @@ public:
             out << "  node_" << id() << " -> node_" << _body->id() << " [label=\"body\"];\n";
             _body->to_dot(out);
         }
+    }
+    TypeInfo check_semantics(SymbolTable& table) const override {
+        TypeInfo cond_type = _condition->check_semantics(table);
+        if (cond_type.base_type != VarType::BOOL) throw std::runtime_error("Semantic Error: While condition must be bool!");
+        _body->check_semantics(table);
+        return TypeInfo{VarType::VOID, {}};
     }
 };
 
@@ -501,6 +654,16 @@ public:
             _else_body->to_dot(out);
         }
     }
+
+    TypeInfo check_semantics(SymbolTable& table) const override {
+        for (const auto& branch : _branches) {
+            TypeInfo cond_type = branch.condition->check_semantics(table);
+            if (cond_type.base_type != VarType::BOOL) throw std::runtime_error("Semantic Error: If condition must be bool!");
+            branch.body->check_semantics(table);
+        }
+        if (_else_body) _else_body->check_semantics(table);
+        return TypeInfo{VarType::VOID, {}};
+    }
 };
 
 // Параметр функции
@@ -548,6 +711,20 @@ public:
             _body->to_dot(out);
         }
     }
+
+    TypeInfo check_semantics(SymbolTable& table) const override {
+        TypeInfo func_info = _return_type;
+        func_info.is_function = true;
+        for (const auto& param : _parameters) func_info.param_types.push_back(param.type);
+        
+        table.declare_variable(_name, func_info); 
+        table.enter_scope(); 
+        for (const auto& param : _parameters) table.declare_variable(param.name, param.type);
+        
+        _body->check_semantics(table); 
+        table.exit_scope();
+        return TypeInfo{VarType::VOID, {}};
+    }
 };
 
 // Корень дерева 
@@ -575,5 +752,10 @@ public:
             out << "  node_" << id() << " -> node_" << function->id() << ";\n";
             function->to_dot(out);
         }
+    }
+
+    TypeInfo check_semantics(SymbolTable& table) const override {
+        for (auto& f : _functions) f->check_semantics(table);
+        return TypeInfo{VarType::VOID, {}};
     }
 };

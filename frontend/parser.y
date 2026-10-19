@@ -134,6 +134,7 @@ statement:
     | if_statement          { $$ = $1; } 
     | return_statement      { $$ = $1; }
     | expression TOKEN_SEMI { $$ = $1; } // Например, простой вызов printi(5);
+    | block                 { $$ = $1; }
     ;
 
 // Создание переменной

@@ -35,11 +35,28 @@ int main() {
         std::cout << "Success! Abstract Syntax Tree (AST):\n";
         std::cout << "--------------------------------------\n";
         root->print_tree();
-        
+   
         // 2. Генерация файла
         std::cout << "\n--------------------------------------\n";
         std::cout << "Generating Graphviz DOT file...\n";
         generate_dot_file(root, "ast.dot");
+
+                //---------------------------------------------------------
+        try {
+            SymbolTable sym_table;
+            std::cout << "\n--------------------------------------\n";
+            std::cout << "Running semantic analysis (scopes check)...\n";
+            
+            root->check_semantics(sym_table);
+            
+            std::cout << "SUCCESS: All scopes and types are correct!\n";
+        } catch (const std::exception& e) {
+            std::cerr << "\nSEMANTIC ERROR: " << e.what() << "\n";
+            delete root;
+            return 1; // Завершаем программу с ошибкой, если семантика не прошла
+        }
+        // ---------------------------------------------------------
+     
         
         delete root; 
     } else {
