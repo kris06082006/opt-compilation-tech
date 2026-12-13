@@ -20,3 +20,9 @@ target_include_directories(compiler PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_BINARY_DIR}
 )
+
+add_custom_target(ast
+    COMMAND dot -Tpng ast.dot -o ast.png
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+    COMMENT "Generating AST image"
+)

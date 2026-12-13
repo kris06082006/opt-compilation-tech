@@ -154,6 +154,17 @@ private:
     ASTNode* _operand;
 public:
     UnaryOpNode(UnaryOp operation, ASTNode* expr) : _operation(operation), _operand(expr) {}
+
+    // геттер вида унарной операции
+    UnaryOp get_operation() const {
+        return _operation;
+    }
+
+    // геттер выражения, к которому применяется унарная операция
+    const ASTNode* get_operand() const {
+        return _operand;
+    }
+
     void print_tree(int level = 0) const override {
         print_spaces(level);
         std::cout << "UnaryOp(";
@@ -188,6 +199,10 @@ public:
         std::cout << "Num(" << _value << ")\n";
     }
 
+    int get_value() const {
+        return _value;
+    }
+
     void to_dot(std::ostream& out) const override {
         out << "  node_" << id() << " [label=\"Num: " << _value << "\", fillcolor=lightblue];\n";
     }
@@ -203,6 +218,11 @@ private:
     char _value; // Значение символа
 public:
     CharNode(char value) : _value(value) {}
+
+    // геттер значения
+    char get_value() const {
+        return _value;
+    }
     void print_tree(int level = 0) const override {
         print_spaces(level); 
         std::cout << "Char('" << _value << "')\n";
@@ -223,6 +243,12 @@ private:
     bool _value; // Булево значение (true/false)
 public:
     BoolNode(bool value) : _value(value) {}
+
+    // Геттер булевого значения 
+    bool get_value() const {
+        return _value;
+    }
+
     void print_tree(int level = 0) const override {
         print_spaces(level); 
         std::cout << "Bool(" << (_value ? "true" : "false") << ")\n";
@@ -242,6 +268,12 @@ private:
     std::string _value; // Строковое значение
 public:
     StringNode(const std::string& value) : _value(value) {}
+
+    // Геттер значения строкового литерала
+    const std::string& get_value() const {
+        return _value;
+    }
+
     void print_tree(int level = 0) const override {
         print_spaces(level); 
         std::cout << "String(\"" << _value << "\")\n";
@@ -281,6 +313,11 @@ class StringLiteralNode : public ASTNode {
     std::string value;
 public:
     StringLiteralNode(const std::string& val) : value(val) {}
+
+    // Возвращаем значение строкового литерала
+    const std::string& get_value() const {
+        return value;
+    }
     
     void print_tree(int level = 0) const override {
         print_spaces(level);
@@ -304,6 +341,16 @@ public:
     ArrayAccessNode(ASTNode* array_expression, ASTNode* index_expression) 
         : _array_expression(array_expression), _index_expression(index_expression) {}
         
+    // Геттер выражения массива
+    const ASTNode* get_array_expression() const {
+        return _array_expression.get();
+    }
+
+    // Геттер выражения индекса
+    const ASTNode* get_index_expression() const {
+        return _index_expression.get();
+    }
+
     void print_tree(int level = 0) const override {
         print_spaces(level);
         std::cout << "ArrayAccess:\n";
@@ -356,6 +403,18 @@ public:
         _right_expression->print_tree(level + 1);
     }
 
+    BinaryOp get_operation() const {
+        return _operation;
+    }
+
+    const ASTNode* get_left_expression() const {
+        return _left_expression.get();
+    }
+
+    const ASTNode* get_right_expression() const {
+        return _right_expression.get();
+    }
+
     void to_dot(std::ostream& out) const override {
         out << "  node_" << id() << " [label=\"BinaryOp (" << op_to_string(_operation) << ")\", fillcolor=orange];\n";
         if (_left_expression) {
@@ -397,6 +456,17 @@ public:
             _arguments.push_back(std::unique_ptr<ASTNode>(argument));
         }
     }
+
+    // Геттер имени вызываемой функции
+    const std::string& get_function_name() const {
+        return _function_name;
+    }
+
+    // Геттер аргументов функции
+    const std::vector<std::unique_ptr<ASTNode>>& get_arguments() const {
+        return _arguments;
+    }
+
     void print_tree(int level = 0) const override {
         print_spaces(level); 
         std::cout << "FuncCall(" << _function_name << ")\n";
@@ -437,6 +507,11 @@ public:
     void add_statement(ASTNode* statement) {
         if (statement) _statements.push_back(std::unique_ptr<ASTNode>(statement));
     }
+
+    const std::vector<std::unique_ptr<ASTNode>>& get_statements() const {
+        return _statements;
+    }
+
     void print_tree(int level = 0) const override {
         print_spaces(level); 
         std::cout << "Block:\n";
@@ -474,6 +549,21 @@ public:
         if (_expression) _expression->print_tree(level + 1);
     }
 
+    // Возвращаем тип объявляемой переменной
+    const TypeInfo& get_type() const {
+        return _type;
+    }
+
+    // Возвращаем имя объявляемой переменной
+    const std::string& get_name() const {
+        return _name;
+    }
+
+    // Возвращаем выражение инициализации
+    const ASTNode* get_expression() const {
+        return _expression.get();
+    }
+
     void to_dot(std::ostream& out) const override {
         out << "  node_" << id() << " [label=\"VarDecl\\n" << _type.to_string() << " " << _name << "\"];\n";
         if (_expression) {
@@ -501,6 +591,22 @@ private:
 public:
     AssignNode(ASTNode* target, ASTNode* value, bool add_assign = false)
         : _target(target), _value(value), _is_add_assign(add_assign) {}
+
+    // Возвращаем объект, которому присваиваем значение
+    const ASTNode* get_target() const {
+        return _target.get();
+    }
+
+    // Возвращаем выражение, значение которого присваиваем
+    const ASTNode* get_value() const {
+        return _value.get();
+    }
+
+    // Проверяем, используется ли сокращённое присваивание +=
+    bool is_add_assign() const {
+        return _is_add_assign;
+    }
+    
     void print_tree(int level = 0) const override {
         print_spaces(level); 
         std::cout << (_is_add_assign ? "AddAssign (+=):\n" : "Assign (=):\n");
@@ -542,6 +648,10 @@ public:
         if (_expression) _expression->print_tree(level + 1);
     }
 
+    const ASTNode* get_expression() const {
+        return _expression.get();
+    }
+
     void to_dot(std::ostream& out) const override {
         out << "  node_" << id() << " [label=\"Return\"];\n";
         if (_expression) {
@@ -569,6 +679,16 @@ public:
         _condition->print_tree(level + 2);
         print_spaces(level + 1); std::cout << "Body:\n";
         _body->print_tree(level + 2);
+    }
+
+    // геттер условия
+    const ASTNode* get_condition() const {
+        return _condition.get();
+    }
+
+    // геттер тела
+    const ASTNode* get_body() const {
+        return _body.get();
     }
 
     void to_dot(std::ostream& out) const override {
@@ -604,6 +724,18 @@ public:
     IfNode(ASTNode* first_condition, ASTNode* first_body) {
         add_branch(first_condition, first_body);
     }
+
+    // геттер всех веток
+    // Первая ветка соответствует if, следующие - elif
+    const std::vector<Branch>& get_branches() const {
+        return _branches;
+    }
+
+    // Возвращаем тело ветки else
+    const ASTNode* get_else_body() const {
+        return _else_body.get();
+    }
+
 
     void add_branch(ASTNode* condition, ASTNode* body) {
         _branches.push_back({std::unique_ptr<ASTNode>(condition), std::unique_ptr<ASTNode>(body)}); 
@@ -683,6 +815,26 @@ public:
     FuncDefNode(TypeInfo return_type, const std::string& name, 
                 const std::vector<FuncParam>& parameters, ASTNode* body)
         : _return_type(return_type), _name(name), _parameters(parameters), _body(body) {}
+
+    // геттер для возвращаемого типа 
+    const TypeInfo& get_return_type() const {
+        return _return_type;
+    }
+
+    // геттер имени 
+    const std::string& get_name() const {
+        return _name;
+    }
+
+    // геттер списка параметров 
+    const std::vector<FuncParam>& get_parameters() const {
+        return _parameters;
+    }
+
+    // геттер тела
+    const ASTNode* get_body() const {
+        return _body.get(); // получаем обычный указатель из unique_ptr
+    }
     
     void print_tree(int level = 0) const override {
         print_spaces(level); 
@@ -736,6 +888,11 @@ public:
         if (function) {
             _functions.push_back(std::unique_ptr<ASTNode>(function));
         }
+    }
+
+    // геттер списка всех функций программы
+    const std::vector<std::unique_ptr<ASTNode>>& get_functions() const {
+        return _functions;
     }
     
     void print_tree(int level = 0) const override {

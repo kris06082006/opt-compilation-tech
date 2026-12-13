@@ -16,6 +16,16 @@ void yyerror(const char* message) {
 RootNode* root = nullptr;
 %}
 
+%code requires {
+    #include <vector>
+    #include "AST.h"
+
+    struct ElifBranch {
+        ASTNode* condition;
+        ASTNode* body;
+    };
+}
+
 %union {
     int int_val;                   
     char char_val;                 
@@ -29,6 +39,7 @@ RootNode* root = nullptr;
     
     FuncParam* func_param;         
     std::vector<FuncParam>* param_list; 
+    std::vector<ElifBranch>* elif_list;
 }
 
 // Объявление токенов
@@ -51,14 +62,14 @@ RootNode* root = nullptr;
 %type <func_param> parameter
 %type <param_list> parameter_list
 %type <node_list> argument_list statements
-%right UMINUS UPLUS
-
+%type <elif_list> elif_list
 
 // Приоритеты операций
 %left TOKEN_EQ TOKEN_NEQ
 %left TOKEN_LT TOKEN_GT TOKEN_LEQ TOKEN_GEQ
 %left TOKEN_PLUS TOKEN_MINUS
 %left TOKEN_STAR TOKEN_SLASH
+%right UMINUS UPLUS
 
 %%
 
@@ -167,14 +178,49 @@ while_statement:
     ;
 
 // Условие if (с else и без)
+// Условие if-elif-else
 if_statement:
-    TOKEN_IF TOKEN_LPAREN expression TOKEN_RPAREN block {
-        $$ = new IfNode($3, $5);
-    }
-    | TOKEN_IF TOKEN_LPAREN expression TOKEN_RPAREN block TOKEN_ELSE block {
+
+    TOKEN_IF TOKEN_LPAREN expression TOKEN_RPAREN block elif_list {
         IfNode* if_node = new IfNode($3, $5);
-        if_node->set_else($7);
+
+        // Добавляем все ветки elif
+        for (const auto& branch : *$6) {
+            if_node->add_branch(branch.condition, branch.body);
+        }
+
+        delete $6;
         $$ = if_node;
+    }
+
+    | TOKEN_IF TOKEN_LPAREN expression TOKEN_RPAREN block elif_list TOKEN_ELSE block {
+        IfNode* if_node = new IfNode($3, $5);
+
+        // Добавляем все ветки elif
+        for (const auto& branch : *$6) {
+            if_node->add_branch(branch.condition, branch.body);
+        }
+
+        delete $6;
+
+        // Добавляем ветку else
+        if_node->set_else($8);
+
+        $$ = if_node;
+    }
+    ;
+
+
+// Список дополнительных веток elif
+elif_list:
+
+    /* skip */ {
+        $$ = new std::vector<ElifBranch>();
+    }
+
+    | elif_list TOKEN_ELIF TOKEN_LPAREN expression TOKEN_RPAREN block {
+        $1->push_back({$4, $6});
+        $$ = $1;
     }
     ;
 
@@ -233,6 +279,18 @@ expression:
     }
     | TOKEN_PLUS expression %prec UPLUS {
         $$ = new UnaryOpNode(UnaryOp::PLUS, $2);
+    }
+    | expression TOKEN_GT expression {
+    $$ = new BinaryOpNode(BinaryOp::GT, $1, $3);
+    }
+    | expression TOKEN_LEQ expression {
+        $$ = new BinaryOpNode(BinaryOp::LEQ, $1, $3);
+    }
+    | expression TOKEN_GEQ expression {
+        $$ = new BinaryOpNode(BinaryOp::GEQ, $1, $3);
+    }
+    | expression TOKEN_NEQ expression {
+        $$ = new BinaryOpNode(BinaryOp::NEQ, $1, $3);
     }
     ;
 
